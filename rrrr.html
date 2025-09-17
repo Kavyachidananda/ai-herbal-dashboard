@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Herbal Multi-Sensor Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+    body {
+        font-family: 'Arial', sans-serif;
+        margin: 0;
+        padding: 0;
+        background: linear-gradient(135deg, #d7c1f0, #b39ddb);
+        color: #fff;
+    }
+    .container {
+        max-width: 1200px;
+        margin: 20px auto;
+        text-align: center;
+        padding: 10px;
+    }
+    h1 {
+        font-size: 38px;
+        text-shadow: 2px 2px 8px #4b0082;
+        margin-bottom: 20px;
+    }
+    span.plant {
+        display: inline-block;
+        font-size: 50px;
+        margin-right: 10px;
+        animation: bounce 2s infinite;
+    }
+    @keyframes bounce {
+        0%, 100% { transform: translateY(0); }
+        50% { transform: translateY(-10px); }
+    }
+    select {
+        padding: 12px;
+        font-size: 16px;
+        margin-bottom: 30px;
+        border-radius: 12px;
+        border: none;
+        background-color: #f3e5f5;
+        color: #4b0082;
+        font-weight: bold;
+        box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+        cursor: pointer;
+        transition: transform 0.2s;
+    }
+    select:hover { transform: scale(1.05); }
+    .cards {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 20px;
+    }
+    .card {
+        background: #e1bee7;
+        padding: 25px;
+        border-radius: 20px;
+        width: 200px;
+        box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+        transition: transform 0.3s, box-shadow 0.3s;
+    }
+    .card:hover {
+        transform: translateY(-10px);
+        box-shadow: 0 15px 30px rgba(0,0,0,0.5);
+    }
+    .card h3 {
+        font-size: 18px;
+        margin-bottom: 15px;
+        color: #4b0082;
+    }
+    .value {
+        font-size: 26px;
+        font-weight: bold;
+    }
+    .e-eye {
+        width: 150px;
+        height: 100px;
+        border-radius: 12px;
+        margin: 0 auto 10px auto;
+        border: 3px solid #4b0082;
+        box-shadow: 0 0 20px rgba(75,0,130,0.7);
+        animation: glow 2s infinite alternate;
+    }
+    @keyframes glow {
+        0% { box-shadow: 0 0 10px rgba(75,0,130,0.5); }
+        50% { box-shadow: 0 0 25px rgba(75,0,130,0.8); }
+        100% { box-shadow: 0 0 10px rgba(75,0,130,0.5); }
+    }
+    .quality {
+        font-size: 28px;
+        font-weight: bold;
+        margin-top: 25px;
+        text-shadow: 1px 1px 5px #4b0082;
+    }
+    .charts {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 30px;
+        margin-top: 40px;
+    }
+    canvas {
+        background: #f3e5f5;
+        border-radius: 15px;
+        padding: 15px;
+        box-shadow: 0 8px 20px rgba(0,0,0,0.3);
+    }
+    #qrcode {
+        margin-top: 20px;
+    }
+    @media(max-width: 900px) {
+        .cards, .charts { flex-direction: column; align-items: center; }
+    }
+</style>
+</head>
+<body>
+<div class="container">
+    <h1><span class="plant">🌿</span> AI Herbal Multi-Sensor Dashboard</h1>
+    <select id="plantSelect" onchange="generateSensorValues()">
+        <option value="">-- Select Plant --</option>
+        <option value="Tulsi">Tulsi</option>
+        <option value="Neem">Neem</option>
+        <option value="Aloe Vera">Aloe Vera</option>
+        <option value="Ashwagandha">Ashwagandha</option>
+    </select>
+
+    <div class="cards">
+        <div class="card"><h3>Na (Sodium)</h3><div class="value" id="na1">0</div></div>
+        <div class="card"><h3>pH</h3><div class="value" id="ph">0</div></div>
+        <div class="card"><h3>Na (Sodium 2)</h3><div class="value" id="na2">0</div></div>
+        <div class="card"><h3>K (Potassium)</h3><div class="value" id="k">0</div></div>
+        <div class="card"><h3>Cl (Chlorine)</h3><div class="value" id="cl">0</div></div>
+        <div class="card"><h3>MQ Gas Sensor</h3><div class="value" id="mq">0</div></div>
+        <div class="card">
+            <h3>E-Eye: Herbal Color</h3>
+            <div class="e-eye" id="eye"></div>
+            <div class="value" id="eyeValue">Color</div>
+        </div>
+    </div>
+
+    <div class="quality" id="quality">Quality: ...</div>
+
+    <div class="charts">
+        <canvas id="naChart" width="300" height="200"></canvas>
+        <canvas id="phChart" width="300" height="200"></canvas>
+        <canvas id="kChart" width="300" height="200"></canvas>
+        <canvas id="clChart" width="300" height="200"></canvas>
+        <canvas id="mqChart" width="300" height="200"></canvas>
+    </div>
+
+    <div>
+        <h2>Scan to Access Report</h2>
+        <div id="qrcode"></div>
+    </div>
+</div>
+
+<script>
+const maxDataPoints = 10;
+
+// Initialize charts
+const naChart = new Chart(document.getElementById('naChart').getContext('2d'), { type: 'line', data: { labels: [], datasets: [{ label: 'Na', data: [], borderColor: '#4b0082', fill: false }] }, options: { responsive:true, animation:false } });
+const phChart = new Chart(document.getElementById('phChart').getContext('2d'), { type: 'line', data: { labels: [], datasets: [{ label: 'pH', data: [], borderColor: '#8e24aa', fill: false }] }, options: { responsive:true, animation:false } });
+const kChart = new Chart(document.getElementById('kChart').getContext('2d'), { type: 'line', data: { labels: [], datasets: [{ label: 'K', data: [], borderColor: '#673ab7', fill: false }] }, options: { responsive:true, animation:false } });
+const clChart = new Chart(document.getElementById('clChart').getContext('2d'), { type: 'line', data: { labels: [], datasets: [{ label: 'Cl', data: [], borderColor: '#7b1fa2', fill: false }] }, options: { responsive:true, animation:false } });
+const mqChart = new Chart(document.getElementById('mqChart').getContext('2d'), { type: 'line', data: { labels: [], datasets: [{ label: 'MQ Gas', data: [], borderColor: '#4caf50', fill: false }] }, options: { responsive:true, animation:false } });
+
+// Generate sensor values
+function generateSensorValues() {
+    const plant = document.getElementById("plantSelect").value;
+    if(!plant) return;
+
+    let na1 = (Math.random()*50+10).toFixed(1);
+    let ph = (6+Math.random()*2).toFixed(2);
+    let na2 = (Math.random()*50+10).toFixed(1);
+    let k = (Math.random()*50+10).toFixed(1);
+    let cl = (Math.random()*50+5).toFixed(1);
+    let mq = (Math.random()*300+20).toFixed(1);
+
+    let colors = ["#4CAF50","#FFB74D","#E53935"];
+    let eyeIndex = Math.floor(Math.random()*colors.length);
+    let eyeColor = colors[eyeIndex];
+    let eyeText = ["Healthy Green","Slightly Off","Bad Color"][eyeIndex];
+
+    document.getElementById("na1").innerText = na1;
+    document.getElementById("ph").innerText = ph;
+    document.getElementById("na2").innerText = na2;
+    document.getElementById("k").innerText = k;
+    document.getElementById("cl").innerText = cl;
+    document.getElementById("mq").innerText = mq;
+    document.getElementById("eye").style.backgroundColor = eyeColor;
+    document.getElementById("eyeValue").innerText = eyeText;
+
+    if(na1<=50 && na2<=50 && ph>=6.5 && ph<=7.5 && k<=50 && cl<=50 && mq<=300 && eyeIndex!==2){
+        document.getElementById("quality").innerText="Quality: GOOD ✅";
+        document.getElementById("quality").style.color="#00ff00";
+    } else{
+        document.getElementById("quality").innerText="Quality: NOT GOOD ❌";
+        document.getElementById("quality").style.color="#ff0000";
+    }
+
+    const label = new Date().toLocaleTimeString();
+    updateChart(naChart,label,na1);
+    updateChart(phChart,label,ph);
+    updateChart(kChart,label,k);
+    updateChart(clChart,label,cl);
+    updateChart(mqChart,label,mq);
+}
+
+// Update chart function
+function updateChart(chart,label,value){
+    if(chart.data.labels.length>=maxDataPoints){
+        chart.data.labels.shift();
+        chart.data.datasets[0].data.shift();
+    }
+    chart.data.labels.push(label);
+    chart.data.datasets[0].data.push(value);
+    chart.update();
+}
+
+setInterval(()=>{
+    if(document.getElementById("plantSelect").value){
+        generateSensorValues();
+    }
+},3000);
+
+// QR Code generation
+var dashboardURL = "https://yourusername.github.io/ai-herbal-dashboard/"; // Replace with your hosted URL
+var qrcode = new QRCode(document.getElementById("qrcode"), {
+    text: dashboardURL,
+    width: 150,
+    height: 150,
+    colorDark : "#4b0082",
+    colorLight : "#f3e5f5",
+    correctLevel : QRCode.CorrectLevel.H
+});
+</script>
+</body>
+</html>
